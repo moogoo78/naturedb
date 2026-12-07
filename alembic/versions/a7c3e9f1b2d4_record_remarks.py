@@ -18,7 +18,9 @@ depends_on = None
 
 
 def upgrade():
-    op.add_column('record', sa.Column('remarks', sa.Text(), nullable=True))
+    # IF NOT EXISTS: the column may have been added to prod by hand before
+    # this migration was deployed
+    op.execute('ALTER TABLE record ADD COLUMN IF NOT EXISTS remarks text')
 
 
 def downgrade():
