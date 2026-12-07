@@ -32,6 +32,7 @@ from app.models.collection import (
     RecordAssertion,
     UnitAssertion,
     UnitAnnotation,
+    RecordAnnotation,
     Project,
     AnnotationType,
     Annotation,
@@ -240,6 +241,8 @@ def set_attribute_values(attr_type, collection_id, obj_id, values):
                         do['obj'] = session.get(UnitAssertion, m[1][1:-1]) # take off [ ]
                     elif attr_type == 'unit-annotation':
                         do['obj'] = session.get(UnitAnnotation, m[1][1:-1]) # take off [ ]
+                    elif attr_type == 'record-annotation':
+                        do['obj'] = session.get(RecordAnnotation, m[1][1:-1]) # take off [ ]
                 else:
                     do['action'] = 'CREATE'
 
@@ -252,6 +255,8 @@ def set_attribute_values(attr_type, collection_id, obj_id, values):
                     obj = UnitAssertion.query.filter(UnitAssertion.unit_id==obj_id, UnitAssertion.assertion_type_id==a_type.id).scalar()
                 elif attr_type == 'unit-annotation':
                     obj = UnitAnnotation.query.filter(UnitAnnotation.unit_id==obj_id, UnitAnnotation.annotation_type_id==a_type.id).scalar()
+                elif attr_type == 'record-annotation':
+                    obj = RecordAnnotation.query.filter(RecordAnnotation.record_id==obj_id, RecordAnnotation.annotation_type_id==a_type.id).scalar()
 
                 if obj:
                     do['action'] = 'DIFF'
@@ -266,6 +271,8 @@ def set_attribute_values(attr_type, collection_id, obj_id, values):
                 obj = UnitAssertion.query.filter(UnitAssertion.unit_id==obj_id, UnitAssertion.assertion_type_id==a_type.id).scalar()
             elif attr_type == 'unit-annotation':
                 obj = UnitAnnotation.query.filter(UnitAnnotation.unit_id==obj_id, UnitAnnotation.annotation_type_id==a_type.id).scalar()
+            elif attr_type == 'record-annotation':
+                obj = RecordAnnotation.query.filter(RecordAnnotation.record_id==obj_id, RecordAnnotation.annotation_type_id==a_type.id).scalar()
             if obj:
                 do['action'] = 'DELETE'
                 do['obj'] = obj
@@ -288,6 +295,8 @@ def set_attribute_values(attr_type, collection_id, obj_id, values):
                 obj = UnitAssertion(unit_id=obj_id, assertion_type_id=a_type.id, value=do['new_val'])
             elif attr_type == 'unit-annotation':
                 obj = UnitAnnotation(unit_id=obj_id, annotation_type_id=a_type.id, value=do['new_val'])
+            elif attr_type == 'record-annotation':
+                obj = RecordAnnotation(record_id=obj_id, annotation_type_id=a_type.id, value=do['new_val'])
 
             do['obj'] = obj
             if do['option_id']:
@@ -361,6 +370,7 @@ def put_entity(record, payload, collection, uid, is_new=False, unit_collection_i
     named_area_payload = payload.pop('named_areas', None)
     unit_payload = payload.pop('units', None)
     assertion_payload = payload.pop('assertions', None)
+    annotation_payload = payload.pop('annotations', None)
     record_group_payload = payload.pop('record_groups', None)
 
     # extract GeologicalContext fields before updating Record
@@ -424,6 +434,12 @@ def put_entity(record, payload, collection, uid, is_new=False, unit_collection_i
     logs = set_attribute_values('record-assertion', collection.id, record.id, assertion_payload)
     if len(logs):
         related_logs['assertions'] = logs
+
+    # annotation
+    if annotation_payload:
+        logs = set_attribute_values('record-annotation', collection.id, record.id, annotation_payload)
+        if len(logs):
+            related_logs['annotations'] = logs
 
     # identification
     logs = {}
@@ -1074,6 +1090,13 @@ def get_record_values(record):
             'id': i.id,
             'value': i.value,
             'option_id': i.option_id,
+        }
+
+    data['annotations'] = {}
+    for i in record.annotations:
+        data['annotations'][i.annotation_type.name] = {
+            'id': i.id,
+            'value': i.value,
         }
 
     for x in record.named_area_maps:
