@@ -80,8 +80,9 @@
 
             {{ widget('companion_text', _('協同採集者'), '', '1-2@s', 'textarea') }}
             {{ widget('companion_text_en', _('協同採集者(英文)'), '', '1-2@s', 'textarea', class_name='ndb-form-english') }}
-            {{ widget('field_note', _('備註/採集紀錄'), '', '1-2@s', 'textarea') }}
-            {{ widget('field_note_en', _('備註/採集紀錄(英文)'), '', '1-2@s', 'textarea', class_name='ndb-form-english') }}
+            {{ widget('field_note', _('採集紀錄(暫不公開)'), '', '1-2@s', 'textarea') }}
+            {{ widget('field_note_en', _('採集紀錄(英文)(暫不公開)'), '', '1-2@s', 'textarea', class_name='ndb-form-english') }}
+            {{ widget('remarks', _('備註(不公開)'), '', '1-1@s', 'textarea') }}
             <div class="uk-width-1-1">
               <span class="ndb-legend2">{{ _('物種') }}</span>
               <intput type="hidden" id="first-id_id-id" value="" />
@@ -205,6 +206,11 @@
       <fieldset class="uk-fieldset">
         <legend class="uk-legend">{{ _('棲地/環境') }}</legend>
         <div class="uk-grid-small" uk-grid id="record-assertions">
+        </div>
+      </fieldset>
+      <fieldset class="uk-fieldset uk-margin-top">
+        <legend class="uk-legend">{{ _('註記') }}</legend>
+        <div class="uk-grid-small" uk-grid id="record-annotations">
         </div>
       </fieldset>
     </div>

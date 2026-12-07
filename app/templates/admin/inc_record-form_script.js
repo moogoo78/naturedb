@@ -233,6 +233,7 @@ $( document ).ready(function() {
     let payload = {
       collection_id: {{ collection_id }},
       assertions: {},
+      annotations: {},
       identifications: [],
       units: {},
     };
@@ -255,6 +256,9 @@ $( document ).ready(function() {
     });
     options.assertion_type_record_list.forEach( x => {
       payload.assertions[x.name] = document.getElementById(`record-assertion-${x.name}-id`).value;
+    });
+    options.annotation_type_record_list.forEach( x => {
+      payload.annotations[x.name] = document.getElementById(`record-annotation-${x.name}-id`).value;
     });
 
     let initId = {};
@@ -1292,6 +1296,7 @@ $( document ).ready(function() {
     });
     initNamedAreas(values.named_areas || {}, allOptions.named_areas);
     renderAttributes('record-assertions', allOptions.assertion_type_record_list, 'record-assertion', values.assertions || {});
+    renderAttributes('record-annotations', allOptions.annotation_type_record_list, 'record-annotation', values.annotations || {});
     initIdentifications(allOptions._identification_fields, identifiers, values.identifications || []);
     initUnits(allOptions, values.units || []);
 
