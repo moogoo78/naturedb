@@ -200,6 +200,7 @@ class Record(Base, TimestampMixin, UpdateMixin):
 
     field_note = Column(Text)
     field_note_en = Column(Text)
+    remarks = Column(Text) # general remarks; not printed on label (field_note is)
     other_field_numbers = relationship('FieldNumber')
     #identifaications = relationship('Identification', back_populates='entity', lazy='dynamic')
     identifications = relationship('Identification', lazy='dynamic')
@@ -356,6 +357,7 @@ class Record(Base, TimestampMixin, UpdateMixin):
             'locality_text_en',
             'field_note',
             'field_note_en',
+            'remarks',
             'verbatim_locality',
             'geodetic_datum',
         ]
