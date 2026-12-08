@@ -113,6 +113,9 @@ class SpecimenLabel(object):
                 if family := i.taxon.get_higher_taxon('family'):
                     taxon_family = family.full_scientific_name
                 taxon_species = i.taxon.display_name
+            elif x := i.verbatim_identification:
+                # no matched taxon: print the name as written on the label
+                taxon_species = x
             # every iteration gets its own dict, even without a taxon (e.g. an
             # identification with only identifier/date): the docx writer reads
             # ['taxon'][0] and [1] on every entry
@@ -121,6 +124,8 @@ class SpecimenLabel(object):
             }
             if x := i.identifier:
                 id_data.update({'identifier': x.full_name_en or x.full_name})
+            elif x := i.verbatim_identifier:
+                id_data.update({'identifier': x})
             if x := i.date:
                 id_data.update({'date': i.get_date_display('%b. %d, %Y')})
             ids.append(id_data)
@@ -253,10 +258,13 @@ def make_print_docx(items):
         labels.add_docx_text(label_data['layout']['header'], 'l', ['bold', 'center'])
         if len(label_data['identifications']) > 0:
             if first_id := label_data['identifications'][0]:
-                t = first_id['taxon'][0].upper()
-                if species := first_id['taxon'][1]:
-                    t = f'{t}\n{species}'
+                # skip the empty family line of a verbatim-only identification
+                t = '\n'.join(x for x in (first_id['taxon'][0].upper(), first_id['taxon'][1]) if x)
                 labels.add_docx_text(t, 'm', ['bold'])
+
+                # same as the HTML label: only when there is someone to credit
+                if first_id.get('identifier'):
+                    labels.add_docx_text_between(f"Det. by {first_id['identifier']}", first_id.get('date', ''))
 
 
         locality = '\n'.join(label_data['event']['location']['locality'])
