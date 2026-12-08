@@ -4,8 +4,27 @@
 {#<script src="{{ url_for('static', filename='js/data-search.js' ) }}"/></script>#}
 <script src="https://cdn.jsdelivr.net/npm/gridjs/dist/gridjs.umd.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.3/dist/leaflet.js" integrity="sha256-WBkoXOwTeyKclOHuWtc+i2uENFpDZ9YPdf5Hf+D7ewM=" crossorigin=""></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" integrity="sha384-pmjIAcz2bAn0xukfxADbZIb3t8oRT9Sv0rvO+BR5Csr6Dhqq+nZs59P0pPKQJkEV" crossorigin="">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" integrity="sha384-wgw+aLYNQ7dlhK47ZPK7FRACiq7ROZwgFNg0m04avm4CaXS+Z9Y7nMu8yNjBKYC+" crossorigin="">
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" integrity="sha384-eXVCORTRlv4FUUgS/xmOyr66XBVraen8ATNLMESp92FKXLAMiKkerixTiBvXriZr" crossorigin=""></script>
 <script>
  document.addEventListener('DOMContentLoaded', function () {
+
+   // placeholder for specimens without an image (and for broken image URLs)
+   const NO_IMAGE = 'data:image/svg+xml,' + encodeURIComponent(
+     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">' +
+     '<rect width="100" height="100" fill="#f3f4f6"/>' +
+     '<path d="M28 66l14-18 10 12 8-9 12 15z" fill="#d1d5db"/>' +
+     '<circle cx="62" cy="38" r="6" fill="#d1d5db"/>' +
+     '</svg>');
+   // error events do not bubble: listen in the capture phase for every
+   // result image, and swap once (the guard stops a loop if NO_IMAGE failed)
+   document.addEventListener('error', (e) => {
+     const img = e.target;
+     if (img.tagName === 'IMG' && img.dataset.fallback !== undefined && img.src !== NO_IMAGE) {
+       img.src = NO_IMAGE;
+     }
+   }, true);
 
    const gridWrapper = document.getElementById('grid-wrapper');
    const listWrapper = document.getElementById('list-wrapper');
@@ -49,28 +68,7 @@
          galleryWrapper.innerHTML = '';
          console.log(resp);
          document.getElementById('results-title').textContent = '';
-         let mapData = {
-           center: [0, 0],
-           data: [],
-         };
-
-         resp.data.forEach( row => {
-           if (row.longitude_decimal && row.latitude_decimal) {
-             let x = parseFloat(row.longitude_decimal);
-             let y = parseFloat(row.latitude_decimal);
-             mapData.center[0] += y;
-             mapData.center[1] += x;
-             mapData.data.push({
-               'xy': [y, x],
-             });
-           }
-         });
-         mapData.center[0] = mapData.center[0] / mapData.data.length;
-         mapData.center[1] = mapData.center[1] / mapData.data.length;
-         console.log(mapData);
-         if (mapData.center[0] && mapData.center[1]) {
-           renderMap(mapData);
-         }
+         // the map is loaded once per search by loadMap(), not per table page
 
          let startIndex = state.page*state.numPerPage;
          let end = Math.min((startIndex)+resp.data.length, (state.page+1)*state.numPerPage);
@@ -98,14 +96,14 @@
            }
            listViewLocality.textContent = localityList.join(' ∙ ');
            listViewCollectDate.textContent = row.collect_date;
-           listViewAccessionNumber.textContent = `HAST:${row.catalog_number}`;
-           listViewImage.setAttribute('alt', `HAST:${row.catalog_number}`);
-           if (row.image_url) {
-             listViewImage.src = row.image_url;
-             galleryViewImage.src = row.image_url;
-           }
+           // no 館號 yet (record-group listing): fall back to the field number
+           const accession = row.catalog_number ? `HAST:${row.catalog_number}` : (row.field_number || '');
+           listViewAccessionNumber.textContent = accession;
+           listViewImage.setAttribute('alt', accession);
+           listViewImage.src = row.image_url || NO_IMAGE;
+           galleryViewImage.src = row.image_url || NO_IMAGE;
            listViewLink.href = row.link;
-           galleryViewImage.setAttribute('alt', `HAST:${row.catalog_number}`);
+           galleryViewImage.setAttribute('alt', accession);
            galleryViewLink.href = row.link;
            listWrapper.appendChild(clone);
            galleryWrapper.appendChild(clone2);
@@ -152,9 +150,8 @@
    let limit = state.numPerPage;
    let columnsConfig = [
      {id: 'image_url', name: '{{ _("標本照") }}', formatter: (cell) => {
-       if (cell) {
-         return gridjs.html(`<img src="${cell.replace('-m.jpg', '-s.jpg')}" width="45px" />`);
-       }
+       const src = cell ? cell.replace('-m.jpg', '-s.jpg') : NO_IMAGE;
+       return gridjs.html(`<img src="${src}" width="45px" alt="" data-fallback />`);
      }, sort: false},
      {id: 'catalog_number', name: '{{ _("館號") }}', formatter: (cell) => {
        // units listed via a record group may not have a 館號 yet
@@ -310,6 +307,7 @@
      }
 
      syncUrlFromFilters();
+     loadMap(data);
 
      let serverConfig = getServerConfig();
      let url = `${baseUrl}?filter=${JSON.stringify(data)}`;
@@ -345,23 +343,75 @@
      }
    };
 
-   const renderMap = (data) => {
+   // Every georeferenced record of the search (capped server-side), fetched
+   // once per search; the table pages through its own requests.
+   let mapRequest = 0;
+   const loadMap = (filterData) => {
+     const reqId = ++mapRequest;
+     const note = document.getElementById('result-map-note');
+     note.textContent = '{{ _("地圖載入中…") }}';
+     fetch(`${baseUrl}?filter=${encodeURIComponent(JSON.stringify(filterData))}&VIEW=map`)
+       .then(res => {
+         if (!res.ok) throw new Error(`HTTP ${res.status}`);
+         return res.json();
+       })
+       .then(resp => {
+         if (reqId !== mapRequest) return; // a newer search replaced this one
+         const shown = resp.points.length;
+         if (shown < resp.total) {
+           note.textContent = `{{ _("地圖顯示") }} ${shown.toLocaleString()} / ${resp.total.toLocaleString()} {{ _("筆有座標資料（最新的優先），請加上篩選條件縮小範圍") }}`;
+         } else {
+           note.textContent = `{{ _("地圖顯示") }} ${shown.toLocaleString()} {{ _("筆有座標資料") }}`;
+         }
+         renderMap(resp.points);
+       })
+       .catch(err => {
+         if (reqId !== mapRequest) return;
+         console.error('map:', err);
+         note.textContent = '{{ _("地圖載入失敗") }}';
+       });
+   };
+
+   const renderMap = (points) => {
      if (mapEntity) {
        mapEntity.remove();
        mapEntity = null;
      }
-     mapEntity = L.map('result-map').setView(data.center, 13);
+     mapLatLngs = [];
+     if (!points.length) return;
+
+     mapEntity = L.map('result-map').setView([points[0][0], points[0][1]], 13);
      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
        maxZoom: 19,
        attribution: '&copy; <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>'
      }).addTo(mapEntity);
 
-     // Plot one marker per georeferenced record
-     mapLatLngs = [];
-     data.data.forEach( pt => {
-       L.marker(pt.xy).addTo(mapEntity);
-       mapLatLngs.push(pt.xy);
+     // clustered: many specimens share one collecting site
+     const cluster = L.markerClusterGroup({ chunkedLoading: true });
+     points.forEach(([lat, lon, unitId, label, sciName, commonName]) => {
+       // built with textContent: names are data, never HTML
+       const popup = document.createElement('div');
+       const a = document.createElement('a');
+       a.href = `/specimens/${unitId}`;
+       a.textContent = label || `#${unitId}`;
+       a.className = 'font-semibold';
+       popup.appendChild(a);
+       if (sciName) {
+         const s = document.createElement('div');
+         s.className = 'italic';
+         s.textContent = sciName;
+         popup.appendChild(s);
+       }
+       if (commonName) {
+         const c = document.createElement('div');
+         c.className = 'text-gray-600';
+         c.textContent = commonName;
+         popup.appendChild(c);
+       }
+       cluster.addLayer(L.marker([lat, lon]).bindPopup(popup));
+       mapLatLngs.push([lat, lon]);
      });
+     mapEntity.addLayer(cluster);
 
      // Only fit now if the panel is already visible; otherwise the tab-show
      // handler will fit it with the correct container size.
@@ -501,6 +551,8 @@
    restoreFiltersFromUrl().then(hasFilters => {
      if (hasFilters) {
        applyFilter();
+     } else {
+       loadMap({}); // unfiltered first load: the grid renders without applyFilter
      }
    });
 
@@ -660,7 +712,7 @@
           <div class="space-y-4" id="list-wrapper">
             <template id="list-template">
               <article class="flex items-start space-x-6 p-6 bg-white rounded-lg shadow-sm border border-gray-200">
-                <img class="h-32 w-32 object-cover rounded-lg list-view-image" src="" alt="">
+                <img class="h-32 w-32 object-cover rounded-lg list-view-image" src="" alt="" data-fallback>
                 <div class="flex-1">
                   <div class="flex flex-col justify-center h-full space-y-2">
                     <div>
@@ -691,7 +743,7 @@
             <template id="gallery-template">
               <div class="rounded-lg overflow-hidden shadow-sm hover:shadow-md transition-shadow">
                 <a href="" class="gallery-view-link">
-                  <img class="h-auto w-full object-cover gallery-view-image" src="" alt="">
+                  <img class="h-auto w-full object-cover gallery-view-image" src="" alt="" data-fallback>
                 </a>
               </div>
             </template>
@@ -700,6 +752,7 @@
 
         <!-- Map View -->
         <div class="hidden p-4 rounded-lg bg-white" id="map" role="tabpanel" aria-labelledby="map-tab">
+          <p id="result-map-note" class="mb-2 text-sm text-gray-600"></p>
           <div id="result-map-wrapper">
             <div id="result-map"></div>
           </div>

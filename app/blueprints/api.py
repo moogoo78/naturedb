@@ -157,6 +157,40 @@ def get_searchbar():
     return jsonify(categories)
 
 
+MAP_MAX_POINTS = 5000
+
+def _search_map_points(base_stmt):
+    '''Map view of /search: every georeferenced unit of the filtered query, not
+    just the table's current page. Coordinates and ids only (no per-row
+    serialization), capped at MAP_MAX_POINTS; `total` tells the page how many
+    were left out.'''
+    has_xy = (Record.latitude_decimal.isnot(None), Record.longitude_decimal.isnot(None))
+    # with_only_columns keeps base_stmt's joins and filters
+    stmt = base_stmt.with_only_columns(
+        Unit.id, Record.latitude_decimal, Record.longitude_decimal,
+        Unit.catalog_number, Record.field_number,
+        Record.proxy_taxon_scientific_name, Record.proxy_taxon_common_name,
+    ).where(*has_xy).order_by(desc(Unit.id))
+
+    rows = session.execute(stmt.limit(MAP_MAX_POINTS)).all()
+    total = len(rows)
+    if total == MAP_MAX_POINTS:
+        total = session.execute(
+            select(func.count()).select_from(stmt.order_by(None).subquery())
+        ).scalar()
+
+    return jsonify({
+        # [lat, lon, unit_id, label, scientific_name, common_name];
+        # /specimens/<unit_id> resolves any published unit of the site
+        'points': [
+            [float(r[1]), float(r[2]), r[0], r[3] or r[4] or '', r[5] or '', r[6] or '']
+            for r in rows
+        ],
+        'total': total,
+        'max': MAP_MAX_POINTS,
+    })
+
+
 #@api.route('/search', methods=['GET'])
 def get_search():
     view = request.args.get('VIEW', '')
@@ -216,6 +250,9 @@ def get_search():
 
     base_stmt = stmt
 
+    if view == 'map':
+        return _search_map_points(base_stmt)
+
     ## sort
     if len(payload['sort']):
         for sort in payload['sort']:
@@ -246,9 +283,6 @@ def get_search():
     ## range
     start = int(payload['range'][0])
     end = int(payload['range'][1])
-
-    if view == 'map':
-        end = 2000 # TODO
 
     if start == 0 and end == -1:
         pass # no limit
