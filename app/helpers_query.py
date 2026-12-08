@@ -99,6 +99,21 @@ def serialize_specimen_row(row, custom_area_class_ids=None, include_source_data=
 
     return d
 
+def field_number_condition(value, value2=None):
+    """Match field_number: digits use field_number_int, anything else
+    (e.g. LD001, 18207-a) matches the text, so no string reaches the
+    integer column (that raised a DB error -> 500)."""
+    value = str(value).strip()
+    value2 = str(value2).strip() if value2 else ''
+    if value2:
+        if value.isdigit() and value2.isdigit():
+            return Record.field_number_int.between(int(value), int(value2))
+        return Record.field_number.between(value, value2)
+    if value.isdigit():
+        return Record.field_number_int == int(value)
+    return Record.field_number.ilike(value.replace('\\', '\\\\').replace('%', r'\%').replace('_', r'\_'))
+
+
 def make_specimen_query(filtr, auth):
     '''
     filter data
@@ -217,10 +232,7 @@ def make_specimen_query(filtr, auth):
         else:
             #stmt = stmt.where(Record.field_number==value)
             #stmt = stmt.where(cast(Record.field_number.regexp_replace('[^0-9]+', '', flags='g'), Integer)==value)
-            if value2 := filtr.get('field_number2'):
-                stmt = stmt.where(Record.field_number_int >= value, Record.field_number_int <= value2)
-            else:
-                stmt = stmt.where(Record.field_number_int == value)
+            stmt = stmt.where(field_number_condition(value, filtr.get('field_number2')))
 
     if value := filtr.get('collect_date'):
         if '--' in value:
@@ -505,7 +517,7 @@ def make_items_stmt(payload, auth={}, mode=''):
                 record_ids = [v for v in vlist]
                 stmt = stmt.where(Record.id.in_(record_ids))
             elif k == 'cont_field_number':
-                stmt = stmt.where(Record.field_number_int >= vlist[0], Record.field_number_int <= vlist[1])
+                stmt = stmt.where(field_number_condition(vlist[0], vlist[1]))
             elif k == 'fts':
                 many_or = or_()
                 if mode == 'raw':
