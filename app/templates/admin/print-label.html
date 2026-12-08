@@ -20,6 +20,8 @@
               {% set id_family = id.taxon.get_higher_taxon('family') %}
               {% if id_family %}<span class="taxon-family">{{ id_family.full_scientific_name }}</span>{% endif %}
               <span class="taxon-species">{{ id.taxon.full_scientific_name }}{% if id.taxon.common_name %} {{ id.taxon.common_name }}{% endif %}</span>
+              {% elif not id.taxon and id.verbatim_identification %}
+              <span class="taxon-species">{{ id.verbatim_identification }}</span>
               {% endif %}
             </div>
             <div class="left-right">
@@ -33,15 +35,20 @@
             <span class="collection-name">{% if item.record.get_named_area('COUNTRY') %}{% if item.record.get_named_area('COUNTRY').id == 1311 %}BOTANICAL INVENTORY OF TAIWAN{% else %}PLANTS OF {{ item.record.get_named_area('COUNTRY').name_en.upper() }}{% endif %}{# item.record.get_named_area('country').source_data.countryE #}{% endif %}</span>{# TODO #}
           </div>
           {% set first_id = item.record.get_first_id() %}
-          {% if first_id and first_id.taxon %}
+          {% if first_id and (first_id.taxon or first_id.verbatim_identification) %}
           <div class="first-id">
             <div class="taxon">
+              {% if first_id.taxon %}
               <span class="taxon-family">{{ first_id.taxon.get_higher_taxon('family').full_scientific_name }}</span>
               <span class="taxon-species">{{ first_id.taxon.full_scientific_name }} {% if first_id.taxon.common_name %} {{ first_id.taxon.common_name }}{% endif %}</span>
+              {% else %}
+              {# no matched taxon: print the name as written #}
+              <span class="taxon-species">{{ first_id.verbatim_identification }}</span>
+              {% endif %}
             </div>
-            {% if first_id.identifier %}
+            {% if first_id.identifier or first_id.verbatim_identifier %}
             <div class="left-right">
-              <span>Det. by {{ first_id.identifier.display_name }}</span>
+              <span>Det. by {% if first_id.identifier %}{{ first_id.identifier.display_name }}{% else %}{{ first_id.verbatim_identifier }}{% endif %}</span>
               <span>{% if first_id.date %}{{ first_id.date.strftime('%b. %d, %Y') }}{% endif %}</span>
             </div>
             {% endif %}

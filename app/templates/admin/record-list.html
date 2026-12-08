@@ -55,7 +55,7 @@
    }
  }, {
    field: 'action',
-   text: "編輯",
+   text: "{{ _('動作') }}",
    size: '8%',
    render: function (record, extra) {
      let key = 'N';
@@ -78,7 +78,7 @@
 
      let index = parseInt(globalFetchArgs.begin) + extra.index;
      key = `${key}-${index}`;
-     return `<a href="/admin/records/r${record.record_id}" target="blank_">{{ _('詳細') }}</a>`;
+     return `<a href="/admin/records/r${record.record_id}" target="blank_">{{ _('修改') }}</a>`;
    },
  }];
  </script>
@@ -187,6 +187,9 @@
           </div>
         </div>
       </div>
+      {# 資料問題 filter hidden 2026-12-08 until its design is settled; the
+         backend still accepts annotation_type_id. Re-enable by removing this
+         comment wrapper.
       {% if annotation_types %}
       <div class="uk-width-1-6">
         <div class="uk-margin">
@@ -202,6 +205,7 @@
         </div>
       </div>
       {% endif %}
+      #}
       <div class="uk-width-1-6">
         <div class="uk-margin">
           <label class="uk-form-label">{{ _('排序') }}</label>
