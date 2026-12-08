@@ -113,9 +113,12 @@ class SpecimenLabel(object):
                 if family := i.taxon.get_higher_taxon('family'):
                     taxon_family = family.full_scientific_name
                 taxon_species = i.taxon.display_name
-                id_data = {
-                    'taxon': [taxon_family, taxon_species],
-                }
+            # every iteration gets its own dict, even without a taxon (e.g. an
+            # identification with only identifier/date): the docx writer reads
+            # ['taxon'][0] and [1] on every entry
+            id_data = {
+                'taxon': [taxon_family, taxon_species],
+            }
             if x := i.identifier:
                 id_data.update({'identifier': x.full_name_en or x.full_name})
             if x := i.date:
