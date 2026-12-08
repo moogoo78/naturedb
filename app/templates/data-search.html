@@ -157,7 +157,8 @@
        }
      }, sort: false},
      {id: 'catalog_number', name: '{{ _("館號") }}', formatter: (cell) => {
-       return gridjs.html(`<strong>${cell}</strong>`);
+       // units listed via a record group may not have a 館號 yet
+       return gridjs.html(`<strong>${cell || ''}</strong>`);
      }},
      {id: 'taxon', name: '{{ _("物種") }}', formatter: (cell) => {
        let taxon_display = '';
@@ -384,6 +385,7 @@
        'collect_date', 'collect_date2',
        'altitude', 'altitude2',
        'collection', 'type_status', 'altitude_condiction',
+       'record_group_id',
      ];
      for (const name of simpleFields) {
        if (params.has(name)) {
