@@ -1942,13 +1942,17 @@ class GridItemAPI(MethodView):
                 'message': 'success',
                 'verbose':f"patch {self.register['name']} [{item_id}]"
             })
+            status = 200
         except Exception as e:
+            # roll back, or the failed transaction poisons the next request
+            session.rollback()
             current_app.logger.error(e)
             resp = jsonify({'message': 'error', 'verbose': str(e)})
+            status = 400
 
         resp.headers.add('Access-Control-Allow-Origin', '*')
         resp.headers.add('Access-Control-Allow-Methods', '*')
-        return resp
+        return resp, status
 
     @jwt_required()
     def delete(self, item_id):
@@ -2163,13 +2167,17 @@ class GridListAPI(MethodView):
                 'message': 'success',
                 'verbose':f"post {self.register['name']} [{instance.id}]"
             })
+            status = 200
         except Exception as e:
+            # roll back, or the failed transaction poisons the next request
+            session.rollback()
             current_app.logger.error(e)
             resp = jsonify({'message': 'error', 'verbose': str(e)})
+            status = 400
 
         resp.headers.add('Access-Control-Allow-Origin', '*')
         resp.headers.add('Access-Control-Allow-Methods', '*')
-        return resp
+        return resp, status
 
 
 class TaxaListAPI(GridListAPI):
