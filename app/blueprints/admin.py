@@ -231,6 +231,30 @@ def logout():
     unset_jwt_cookies(response)
     return response
 
+@admin.route('/dev/login-as/<int:user_id>')
+@login_required
+def dev_login_as(user_id):
+    """Local testing only: an admin (root/manager) switches into another user's
+    session on the same site.
+
+    404 unless WEB_ENV is 'dev' (from the environment, not the request), so the
+    route does not exist on prod. Sets both the flask-login session and the JWT
+    cookie; switching only one leaves pages and API calls as different users.
+    Log out and back in to return to the admin account.
+    """
+    if current_app.config.get('WEB_ENV') != 'dev' or current_user.role > User.ROLE_MANAGER:
+        return abort(404)
+
+    u = session.get(User, user_id)
+    if not u or u.site_id != current_user.site_id:
+        return abort(404)
+
+    current_app.logger.warning(f'dev login-as: user {current_user.id} -> {u.id} ({u.username})')
+    login_user(u)
+    response = redirect(url_for('admin.index'))
+    set_access_cookies(response, create_access_token(identity=str(u.id)))
+    return response
+
 #@admin.before_request
 #def check_auth():
 #    if not current_user.is_authenticated:
