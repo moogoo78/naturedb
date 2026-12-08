@@ -14,10 +14,12 @@ from sqlalchemy import (
     or_,
     inspect,
     join,
+    exists,
 )
 from sqlalchemy.orm import (
     aliased,
 )
+from flask import abort
 from app.database import session
 
 from app.models.collection import (
@@ -152,7 +154,19 @@ def make_specimen_query(filtr, auth):
         .join(Person, Record.collector_id==Person.id, isouter=True)
 
     stmt = stmt.where(Unit.pub_status=='P')
-    stmt = stmt.where(Unit.catalog_number!='') # 有 unit, 但沒有館號
+    if record_group_id := filtr.get('record_group_id'):
+        # a record group (e.g. a field-collection batch) lists its units even
+        # before they get a 館號; they link to /specimens/<unit_id>
+        try:
+            record_group_id = int(record_group_id)
+        except (TypeError, ValueError):
+            abort(400)
+        stmt = stmt.where(exists().where(
+            RecordGroupMap.record_id == Record.id,
+            RecordGroupMap.group_id == record_group_id,
+        ))
+    else:
+        stmt = stmt.where(Unit.catalog_number!='') # 有 unit, 但沒有館號
     #print(auth)
     stmt = stmt.where(Record.collection_id.in_(auth['collection_id']))
     # filter

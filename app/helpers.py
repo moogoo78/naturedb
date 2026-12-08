@@ -753,7 +753,9 @@ def get_specimen(record_key, collection_ids=None):
         if site := get_current_site(request):
             if url_template := site.get_settings('frontend.specimens.url'):
                 parsed = _parse_record_key(url_template, record_key)
-                if parsed and 'catalog_number' in parsed:
+                # an empty catalog number ('HAST:') would match any unit
+                # stored with catalog_number ''
+                if parsed and parsed.get('catalog_number'):
                     q = unit_query.filter(_catalog_number_match(parsed['catalog_number']))
                     if 'org_code' in parsed:
                         q = q.join(Unit.collection).join(
@@ -766,7 +768,7 @@ def get_specimen(record_key, collection_ids=None):
     # 3. Fallback: colon-separated org_code:catalog_number
     if not data['entity'] and ':' in record_key:
         parts = record_key.split(':', 1)
-        if len(parts) == 2:
+        if len(parts) == 2 and parts[1]:
             data['entity'] = unit_query.filter(
                 _catalog_number_match(parts[1])
             ).first()
@@ -775,7 +777,8 @@ def get_specimen(record_key, collection_ids=None):
     if not data['entity'] and ':' not in record_key and 'ark:/' not in record_key:
         try:
             id_ = int(record_key)
-            data['entity'] = session.get(Unit, id_)
+            # unit_query, not session.get: only published units of this site
+            data['entity'] = unit_query.filter(Unit.id == id_).first()
         except ValueError:
             pass
 

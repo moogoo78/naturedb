@@ -1471,6 +1471,13 @@ class Unit(Base, TimestampMixin, UpdateMixin):
         site = self.record.collection.site
         url_template = site.get_settings('frontend.specimens.url') if site else None
 
+        # no 館號 yet (e.g. a field-collection batch): a catalog-number URL
+        # would be '/specimens/HAST:', so use the unit id, which get_specimen
+        # resolves (published units of the site only)
+        if not self.catalog_number and (not url_template or '{catalog_number}' in url_template):
+            if not (self.guid and 'ark:/' in self.guid):
+                return url_for('frontpage.specimen_detail', record_key=str(self.id))
+
         if url_template:
             org_code = ''
             if self.collection and self.collection.organization:

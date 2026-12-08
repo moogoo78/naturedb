@@ -13,6 +13,8 @@
       <span class="sr-only">Close menu</span>
     </button>
     <form class="space-y-6" id="filter-form">
+      {# set from ?record_group_id=; lists the group's units even before they get a 館號 #}
+      <input type="hidden" name="record_group_id" value="">
       <div>
         <h4 class="font-semibold mb-2">{{ _('典藏資訊') }}</h4>
         <div class="space-y-2">
