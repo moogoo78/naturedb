@@ -25,6 +25,11 @@ def is_portal_host(host, portal_host):
 class Config(object):
     LANG_CODES = ('zh', 'en')
     DEFAULT_LANG_CODE = 'zh'
+    # Cache-Control on anonymous public pages (frontpage.PUBLIC_CACHE_ENDPOINTS):
+    # browsers keep them max_age seconds, CloudFront s_maxage seconds. An edit
+    # shows up publicly within s_maxage. 0 turns the header off.
+    PUBLIC_PAGE_MAX_AGE = 300
+    PUBLIC_PAGE_S_MAXAGE = 3600
     TESTING = False
     DEBUG = True
     DATABASE_URI = 'postgresql+psycopg2://postgres:example@postgres:5432/naturedb'

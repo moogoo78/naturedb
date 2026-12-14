@@ -10,6 +10,7 @@ from flask import (
     redirect,
     url_for,
     current_app,
+    session as flask_session,
 )
 from flask_login import current_user
 from jinja2.exceptions import TemplateNotFound
@@ -61,6 +62,37 @@ from app.config import (
 frontpage = Blueprint('frontpage', __name__)
 
 DEFAULT_LANG_CODE = Config.DEFAULT_LANG_CODE
+
+# Public pages a scraper walks by id. The page depends only on Host + path
+# (locale comes from the path, see jinja_func.get_locale), so CloudFront can
+# serve one rendered copy to every anonymous visitor.
+PUBLIC_CACHE_ENDPOINTS = frozenset({
+    'frontpage.specimen_detail',
+    'frontpage.species_index',
+    'frontpage.species_detail',
+    'frontpage.data_search',
+})
+
+
+@frontpage.after_request
+def set_public_cache_headers(response):
+    if request.endpoint not in PUBLIC_CACHE_ENDPOINTS or 'Cache-Control' in response.headers:
+        return response
+    if current_user.is_authenticated:
+        # /data renders admin edit links: a shared cache must never keep this copy
+        response.headers['Cache-Control'] = 'private, no-store'
+        return response
+    s_maxage = current_app.config.get('PUBLIC_PAGE_S_MAXAGE', 0)
+    # A response that sets a cookie is per-visitor: caching it would hand the
+    # cookie out. Blueprint hooks run before save_session, so the session cookie
+    # is not in the headers yet: check whether the session was modified instead.
+    sets_cookie = 'Set-Cookie' in response.headers or flask_session.modified
+    if (request.method in ('GET', 'HEAD') and response.status_code == 200
+            and s_maxage and not sets_cookie):
+        max_age = current_app.config.get('PUBLIC_PAGE_MAX_AGE', 0)
+        response.headers['Cache-Control'] = f'public, max-age={max_age}, s-maxage={s_maxage}'
+    return response
+
 
 @frontpage.url_defaults
 def add_language_code(endpoint, values):
