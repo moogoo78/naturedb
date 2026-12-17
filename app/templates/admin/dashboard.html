@@ -9,6 +9,12 @@
  const labels = ['採集紀錄', '標本', '館號', '多媒體檔案'];
 
  const parsed = JSON.parse({{ stats.collection_datasets_json | tojson }});
+ const COLLECTION_COLORS = JSON.parse({{ stats.collection_colors_json | tojson }});
+ parsed.forEach((ds) => {
+   ds.backgroundColor = COLLECTION_COLORS[ds.label] || '#9e9e9e';
+   ds.borderColor = '#ffffff';
+   ds.borderWidth = 0;
+ });
 
   new Chart(CollectionChart, {
     type: 'bar',
@@ -53,59 +59,107 @@
   });
 
  const unitYear = JSON.parse({{ stats.unit_year_chart_json | tojson }});
- const UNIT_YEAR_COLORS = ['54, 162, 235', '255, 159, 64', '75, 192, 192', '153, 102, 255',
-                           '255, 99, 132', '201, 203, 207', '255, 205, 86', '46, 139, 87'];
- const unitYearChart = new Chart(document.getElementById('unit-year-chart'), {
-    type: 'bar',
-    data: {
-      labels: [],
-      datasets: unitYear.collections.map((c, i) => {
-        const rgb = UNIT_YEAR_COLORS[i % UNIT_YEAR_COLORS.length];
-        return {
-          label: c.label,
-          data: [],
-          backgroundColor: `rgba(${rgb}, 0.6)`,
-          borderColor: `rgba(${rgb}, 1)`,
-          borderWidth: 1,
-        };
-      }),
-    },
-    options: {
-      interaction: { mode: 'index', intersect: false },
-      onClick: (evt, elements) => {
-        if (elements.length) {
-          loadUnitYearDetail(unitYearChart.data.labels[elements[0].index]);
-        }
-      },
-      onHover: (evt, elements) => {
-        evt.native.target.style.cursor = elements.length ? 'pointer' : 'default';
-      },
-      plugins: {
-        tooltip: {
-          callbacks: {
-            footer: (items) => '{{ _("合計") }}: ' + items.reduce((s, it) => s + it.parsed.y, 0).toLocaleString(),
-          },
-        },
-      },
-      scales: {
-        x: { stacked: true },
-        y: { stacked: true, beginAtZero: true },
-      }
-    }
-  });
-
- function renderUnitYear(range) {
-   // range: number of recent years, or 'all'
-   const start = range === 'all' ? 0 : Math.max(0, unitYear.years.length - Number(range));
-   unitYearChart.data.labels = unitYear.years.slice(start).map(String);
-   unitYearChart.data.datasets.forEach((ds, i) => {
-     ds.data = unitYear.collections[i].data.slice(start);
-   });
-   unitYearChart.update();
+ // Each collection's color comes from the server (collection_color in
+ // admin.py), the same one the 館藏類別 chart uses.
+ // Running total of units added since the window's first year. Starting at
+ // zero keeps recent growth readable: the 2021 HAST bulk load would otherwise
+ // flatten everything after it. The full total is in the summary line; under
+ // 全部 the window starts at the first year, so this is the real total.
+ function cumulativeFrom(data, start) {
+   let sum = 0;
+   return data.slice(start).map((n) => (sum += n));
  }
+ const fmtNum = (n) => n.toLocaleString();
+ const unitYearState = { mode: 'yearly', range: '5' };
+ let unitYearChart = null;
+
+ function unitYearDatasets(mode, start) {
+   return unitYear.collections.map((c, i) => {
+     const color = c.color;
+     const data = mode === 'cumulative' ? cumulativeFrom(c.data, start) : c.data.slice(start);
+     if (mode === 'cumulative') {
+       // stacked area: first series fills to the axis, the rest to the one below
+       return {
+         label: c.label, data, type: 'line',
+         fill: i === 0 ? 'origin' : '-1',
+         backgroundColor: color + 'b3',  // 70% fill, 2px line on top
+         borderColor: color, borderWidth: 2,
+         pointRadius: 0, pointHoverRadius: 4, pointHitRadius: 12,
+         tension: 0,
+       };
+     }
+     return {
+       label: c.label, data,
+       backgroundColor: color,
+       borderColor: '#ffffff', borderWidth: { top: 2 },  // 2px gap between stacked segments
+       borderSkipped: 'bottom',
+     };
+   });
+ }
+
+ function renderUnitYear() {
+   const { mode, range } = unitYearState;
+   const years = unitYear.years;
+   const start = range === 'all' ? 0 : Math.max(0, years.length - Number(range));
+   if (unitYearChart) unitYearChart.destroy();
+   unitYearChart = new Chart(document.getElementById('unit-year-chart'), {
+     type: mode === 'cumulative' ? 'line' : 'bar',
+     data: { labels: years.slice(start).map(String), datasets: unitYearDatasets(mode, start) },
+     options: {
+       interaction: { mode: 'index', intersect: false },
+       onClick: (evt, elements) => {
+         if (elements.length) {
+           loadUnitYearDetail(unitYearChart.data.labels[elements[0].index]);
+         }
+       },
+       onHover: (evt, elements) => {
+         evt.native.target.style.cursor = elements.length ? 'pointer' : 'default';
+       },
+       plugins: {
+         tooltip: {
+           callbacks: {
+             label: (it) => `${it.dataset.label}: ${fmtNum(it.parsed.y)}`,
+             footer: (items) => (mode === 'cumulative'
+                 ? `${years[start]}{{ _('起累計新增') }}` : '{{ _("合計") }}')
+               + ': ' + fmtNum(items.reduce((s, it) => s + it.parsed.y, 0)),
+           },
+         },
+       },
+       scales: {
+         x: { stacked: true, grid: { display: false } },
+         y: { stacked: true, beginAtZero: true, grid: { color: '#e7e7e7' },
+              ticks: { callback: (v) => fmtNum(v) } },
+       },
+     },
+   });
+   renderUnitYearSummary(start);
+ }
+
+ // One line above the chart with the numbers a running total hides:
+ // the current total, and how much the selected window added to it.
+ function renderUnitYearSummary(start) {
+   const years = unitYear.years;
+   const last = years.length - 1;
+   const sumYears = (from, to) => unitYear.collections.reduce(
+     (s, c) => s + c.data.slice(from, to + 1).reduce((a, n) => a + n, 0), 0);
+   const total = sumYears(0, last);
+   const added = sumYears(start, last);
+   const before = total - added;
+   let text = `{{ _('目前總數') }} <strong>${fmtNum(total)}</strong>`;
+   if (start > 0) {
+     const pct = before ? ` (+${(added / before * 100).toFixed(1)}%)` : '';
+     text += ` · ${years[start]}–${years[last]} {{ _('新增') }} <strong>+${fmtNum(added)}</strong>${pct}`;
+   }
+   document.getElementById('unit-year-summary').innerHTML = text;
+ }
+
  const unitYearRange = document.getElementById('unit-year-range');
- unitYearRange.addEventListener('change', (e) => renderUnitYear(e.target.value));
- renderUnitYear(unitYearRange.value);
+ const unitYearMode = document.getElementById('unit-year-mode');
+ unitYearRange.addEventListener('change', (e) => { unitYearState.range = e.target.value; renderUnitYear(); });
+ unitYearMode.addEventListener('change', (e) => { unitYearState.mode = e.target.value; renderUnitYear(); });
+ unitYearState.range = unitYearRange.value;
+ unitYearState.mode = unitYearMode.value;
+ renderUnitYear();
 
  const UNIT_YEAR_DETAIL_URL = "{{ url_for('admin.api_dashboard_unit_year_detail') }}";
  const RECORD_LIST_URL = "{{ url_for('admin.record_list') }}";
@@ -277,8 +331,12 @@
       <div class="uk-card uk-card-default uk-card-small uk-card-hover">
 	<div class="uk-card-header">
 	  <div class="uk-grid uk-grid-small">
-	    <div class="uk-width-auto"><h4>{{ _('每年新增標本') }}</h4></div>
+	    <div class="uk-width-auto"><h4>{{ _('標本新增與累計') }}</h4></div>
 	    <div class="uk-width-expand uk-text-right">
+	      <select id="unit-year-mode" class="uk-select uk-form-small uk-form-width-small">
+	        <option value="yearly" selected>{{ _('每年新增') }}</option>
+	        <option value="cumulative">{{ _('累計新增') }}</option>
+	      </select>
 	      <select id="unit-year-range" class="uk-select uk-form-small uk-form-width-small">
 	        <option value="5" selected>{{ _('近 5 年') }}</option>
 	        <option value="10">{{ _('近 10 年') }}</option>
@@ -288,6 +346,7 @@
 	  </div>
 	</div>
 	<div class="uk-card-body">
+	  <p id="unit-year-summary" class="uk-text-small uk-margin-remove-top uk-margin-small-bottom"></p>
 	  <div class="chart-container">
 	    <canvas id="unit-year-chart"></canvas>
 	  </div>
