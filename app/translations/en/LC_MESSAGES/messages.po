@@ -480,10 +480,6 @@ msgstr "Date"
 msgid "典藏管理"
 msgstr "Records"
 
-#: app/templates/admin/base.html:84 app/templates/admin/base.html:182
-msgid "採集記錄與標本"
-msgstr "Gathering & Specimens"
-
 #: app/templates/admin/base.html:85 app/templates/admin/base.html:183
 #, fuzzy
 msgid "採集者/鑒定者"
@@ -665,6 +661,7 @@ msgstr "Frontend Page"
 msgid "關閉側邊欄"
 msgstr "close sidebar"
 
+#: app/templates/admin/base.html:84 app/templates/admin/base.html:182
 #: app/templates/admin/record-form.html:28
 msgid "採集紀錄與標本"
 msgstr "Gathering & Specimens"

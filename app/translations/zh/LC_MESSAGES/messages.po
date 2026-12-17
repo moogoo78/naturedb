@@ -462,10 +462,6 @@ msgstr ""
 msgid "典藏管理"
 msgstr ""
 
-#: app/templates/admin/base.html:84 app/templates/admin/base.html:182
-msgid "採集記錄與標本"
-msgstr ""
-
 #: app/templates/admin/base.html:85 app/templates/admin/base.html:183
 msgid "採集者/鑒定者"
 msgstr ""
@@ -641,6 +637,7 @@ msgstr ""
 msgid "關閉側邊欄"
 msgstr ""
 
+#: app/templates/admin/base.html:84 app/templates/admin/base.html:182
 #: app/templates/admin/record-form.html:28
 msgid "採集紀錄與標本"
 msgstr ""

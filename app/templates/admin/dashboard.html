@@ -6,7 +6,7 @@
 
 <script>
  const CollectionChart = document.getElementById('collection-chart');
- const labels = ['標籤', '標本', '館號', '多媒體檔案'];
+ const labels = ['採集紀錄', '標本', '館號', '多媒體檔案'];
 
  const parsed = JSON.parse({{ stats.collection_datasets_json | tojson }});
 
@@ -52,6 +52,113 @@
     }
   });
 
+ const unitYear = JSON.parse({{ stats.unit_year_chart_json | tojson }});
+ const UNIT_YEAR_COLORS = ['54, 162, 235', '255, 159, 64', '75, 192, 192', '153, 102, 255',
+                           '255, 99, 132', '201, 203, 207', '255, 205, 86', '46, 139, 87'];
+ const unitYearChart = new Chart(document.getElementById('unit-year-chart'), {
+    type: 'bar',
+    data: {
+      labels: [],
+      datasets: unitYear.collections.map((c, i) => {
+        const rgb = UNIT_YEAR_COLORS[i % UNIT_YEAR_COLORS.length];
+        return {
+          label: c.label,
+          data: [],
+          backgroundColor: `rgba(${rgb}, 0.6)`,
+          borderColor: `rgba(${rgb}, 1)`,
+          borderWidth: 1,
+        };
+      }),
+    },
+    options: {
+      interaction: { mode: 'index', intersect: false },
+      onClick: (evt, elements) => {
+        if (elements.length) {
+          loadUnitYearDetail(unitYearChart.data.labels[elements[0].index]);
+        }
+      },
+      onHover: (evt, elements) => {
+        evt.native.target.style.cursor = elements.length ? 'pointer' : 'default';
+      },
+      plugins: {
+        tooltip: {
+          callbacks: {
+            footer: (items) => '{{ _("合計") }}: ' + items.reduce((s, it) => s + it.parsed.y, 0).toLocaleString(),
+          },
+        },
+      },
+      scales: {
+        x: { stacked: true },
+        y: { stacked: true, beginAtZero: true },
+      }
+    }
+  });
+
+ function renderUnitYear(range) {
+   // range: number of recent years, or 'all'
+   const start = range === 'all' ? 0 : Math.max(0, unitYear.years.length - Number(range));
+   unitYearChart.data.labels = unitYear.years.slice(start).map(String);
+   unitYearChart.data.datasets.forEach((ds, i) => {
+     ds.data = unitYear.collections[i].data.slice(start);
+   });
+   unitYearChart.update();
+ }
+ const unitYearRange = document.getElementById('unit-year-range');
+ unitYearRange.addEventListener('change', (e) => renderUnitYear(e.target.value));
+ renderUnitYear(unitYearRange.value);
+
+ const UNIT_YEAR_DETAIL_URL = "{{ url_for('admin.api_dashboard_unit_year_detail') }}";
+ const RECORD_LIST_URL = "{{ url_for('admin.record_list') }}";
+ const unitYearDetail = document.getElementById('unit-year-detail');
+
+ function escapeHtml(s) {
+   const d = document.createElement('div');
+   d.textContent = s == null ? '' : String(s);
+   return d.innerHTML;
+ }
+
+ async function loadUnitYearDetail(year) {
+   unitYearDetail.hidden = false;
+   unitYearDetail.innerHTML = `<div class="uk-text-center"><div uk-spinner></div></div>`;
+   try {
+     const resp = await fetch(`${UNIT_YEAR_DETAIL_URL}?year=${encodeURIComponent(year)}`);
+     if (!resp.ok) throw new Error(resp.status);
+     renderUnitYearDetail(await resp.json());
+   } catch (e) {
+     unitYearDetail.innerHTML = `<p class="uk-text-danger">{{ _('無法載入資料') }} (${escapeHtml(e.message)})</p>`;
+   }
+ }
+
+ function renderUnitYearDetail(d) {
+   const fmt = (n) => n.toLocaleString();
+   const total = d.collections.reduce((s, c) => s + c.total, 0);
+   let rows = '';
+   for (const c of d.collections) {
+     c.sources.forEach((src, i) => {
+       const name = src.group_id === null
+         ? `<span class="uk-text-muted">{{ _('個別新增') }}</span>`
+         : `<span class="uk-label uk-label-warning">{{ _('批次匯入') }}</span> `
+           + `<a href="${RECORD_LIST_URL}?filter=${encodeURIComponent(JSON.stringify({record_group_id: src.group_id}))}">${escapeHtml(src.name)}</a>`;
+       rows += `<tr>
+         ${i === 0 ? `<td rowspan="${c.sources.length}"><strong>${escapeHtml(c.label)}</strong><br><span class="uk-text-meta">${fmt(c.total)}</span></td>` : ''}
+         <td>${name}</td>
+         <td class="uk-text-right">${fmt(src.count)}</td>
+       </tr>`;
+     });
+   }
+   unitYearDetail.innerHTML = `
+     <div class="uk-flex uk-flex-between uk-flex-middle">
+       <h5 class="uk-margin-remove">${escapeHtml(d.year)} {{ _('新增標本來源') }} <span class="uk-text-meta">{{ _('合計') }} ${fmt(total)}</span></h5>
+       <button type="button" class="uk-close" uk-close aria-label="close"></button>
+     </div>
+     ${d.collections.length ? `
+     <table class="uk-table uk-table-small uk-table-divider uk-margin-small-top">
+       <thead><tr><th>{{ _('館藏') }}</th><th>{{ _('來源') }}</th><th class="uk-text-right">{{ _('標本數') }}</th></tr></thead>
+       <tbody>${rows}</tbody>
+     </table>` : `<p class="uk-text-muted">{{ _('這一年沒有新增標本') }}</p>`}`;
+   unitYearDetail.querySelector('.uk-close').addEventListener('click', () => { unitYearDetail.hidden = true; });
+ }
+
  {% if stats.ga %}
  const gaTrend = JSON.parse({{ stats.ga_trend_json | tojson }});
  const GaTrendChart = document.getElementById('ga-trend-chart');
@@ -81,10 +188,10 @@
 <div class="uk-container uk-container-expand">
   <div class="uk-grid uk-grid-divider uk-grid-medium uk-child-width-1-2 uk-child-width-1-4@l uk-child-width-1-5@xl" data-uk-grid="">
     <div class="uk-first-column">
-      <span class="uk-text-small"><span data-uk-icon="icon:location" class="uk-margin-small-right uk-text-primary uk-icon"></span>採集記錄</span>
+      <span class="uk-text-small"><span data-uk-icon="icon:location" class="uk-margin-small-right uk-text-primary uk-icon"></span>採集紀錄</span>
       <h1 class="uk-heading-primary uk-margin-remove  uk-text-primary">{{'{:,}'.format(stats.record_total) }}</h1>
       <div class="uk-text-small">
-	{#只有採集記錄，沒有標本: {{ '{:,}'.format(stats.record_lack_unit_count) }} 筆#}
+	{#只有採集紀錄，沒有標本: {{ '{:,}'.format(stats.record_lack_unit_count) }} 筆#}
       </div>
     </div>
     <div>
@@ -161,6 +268,31 @@
 	  <div class="chart-container">
 	    <canvas id="created-chart"></canvas>
 	  </div>
+	</div>
+      </div>
+    </div>
+    <!-- /panel -->
+    <!-- panel: units added per year -->
+    <div class="uk-width-1-2@l">
+      <div class="uk-card uk-card-default uk-card-small uk-card-hover">
+	<div class="uk-card-header">
+	  <div class="uk-grid uk-grid-small">
+	    <div class="uk-width-auto"><h4>{{ _('每年新增標本') }}</h4></div>
+	    <div class="uk-width-expand uk-text-right">
+	      <select id="unit-year-range" class="uk-select uk-form-small uk-form-width-small">
+	        <option value="5" selected>{{ _('近 5 年') }}</option>
+	        <option value="10">{{ _('近 10 年') }}</option>
+	        <option value="all">{{ _('全部') }}</option>
+	      </select>
+	    </div>
+	  </div>
+	</div>
+	<div class="uk-card-body">
+	  <div class="chart-container">
+	    <canvas id="unit-year-chart"></canvas>
+	  </div>
+	  <p class="uk-text-meta uk-margin-small-top uk-margin-remove-bottom">{{ _('點選長條可查看該年度的新增來源（個別新增 / 批次匯入）') }}</p>
+	  <div id="unit-year-detail" class="uk-margin-small-top" hidden></div>
 	</div>
       </div>
     </div>

@@ -3,7 +3,7 @@ import re
 from urllib.parse import urlsplit
 import math
 import json
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 from io import BytesIO
 
 from flask import (
@@ -39,6 +39,7 @@ from sqlalchemy import (
     between,
     extract,
     or_,
+    and_,
     join,
     BigInteger,
     inspect,
@@ -72,6 +73,7 @@ from app.models.collection import (
     Identification,
     #collection_person_map,
     RecordGroup,
+    RecordGroupMap,
     UnitAnnotation,
     AnnotationType,
     RecordNamedAreaMap,
@@ -348,6 +350,35 @@ def index():
         'data': created_data['data'],
     })
 
+    # Units (specimens) added per year and collection, every year on record.
+    # The page picks the range (recent 5 / 10 years / all) client-side.
+    unit_year_rows = session.query(
+        Collection.id,
+        func.extract('year', Unit.created),
+        func.count(Unit.id)
+    ).join(
+        Collection, Unit.collection_id == Collection.id
+    ).filter(
+        Collection.site_id == site.id,
+        Unit.created.isnot(None),
+    ).group_by(
+        Collection.id, text('2')
+    ).all()
+    counts = {(cid, int(y)): n for cid, y, n in unit_year_rows}
+    first_year = min((y for _, y in counts), default=now.year)
+    years = list(range(first_year, now.year + 1))
+    collection_ids = {cid for cid, _ in counts}
+    collections = Collection.query.filter(
+        Collection.id.in_(collection_ids)
+    ).order_by(Collection.sort, Collection.id).all()
+    stats['unit_year_chart_json'] = json.dumps({
+        'years': years,
+        'collections': [{
+            'label': c.label or c.name,
+            'data': [counts.get((c.id, y), 0) for y in years],
+        } for c in collections],
+    })
+
     # Volunteer contributions - Top 10 users by transcription activity
     volunteer_query = session.query(
         User.username,
@@ -377,6 +408,77 @@ def index():
         stats['ga_trend_json'] = json.dumps(ga['trend'])
 
     return render_template('admin/dashboard.html', stats=stats)
+
+
+# An import script writes the group link and its units within a fraction of a
+# second, in either order; an hour covers that with room to spare.
+BATCH_IMPORT_SLACK = timedelta(hours=1)
+
+
+@admin.route('/api/dashboard/unit-year-detail')
+@login_required
+def api_dashboard_unit_year_detail():
+    '''Units added in one year, per collection, split by source: each
+    batch-import record group, or individually entered. Backs the
+    dashboard's 每年新增標本 chart click.
+
+    A unit counts under a batch-import group only if it already existed when
+    its record joined the group (within BATCH_IMPORT_SLACK). A unit added
+    later to an imported record was entered by hand: e.g. HAST-1.0 tagged
+    every existing record on 2026-03-31, so units added to those records
+    afterwards are not part of it.'''
+    if current_user.role in (User.ROLE_CATALOGER, User.ROLE_VOLUNTEER):
+        abort(403)
+    year = request.args.get('year', type=int)
+    if not year or not 1900 <= year <= 9999:
+        abort(400)
+
+    batch_map = session.query(
+        RecordGroupMap.record_id,
+        RecordGroup.id.label('group_id'),
+        RecordGroup.name.label('group_name'),
+        RecordGroupMap.created.label('linked'),
+    ).join(
+        RecordGroup, RecordGroup.id == RecordGroupMap.group_id
+    ).filter(
+        RecordGroup.category == 'batch-import'
+    ).subquery()
+
+    rows = session.query(
+        Collection.id,
+        Collection.label,
+        Collection.name,
+        batch_map.c.group_id,
+        batch_map.c.group_name,
+        func.count(func.distinct(Unit.id)),
+    ).join(
+        Collection, Unit.collection_id == Collection.id
+    ).outerjoin(
+        batch_map, and_(
+            batch_map.c.record_id == Unit.record_id,
+            Unit.created <= batch_map.c.linked + BATCH_IMPORT_SLACK,
+        )
+    ).filter(
+        Collection.site_id == current_user.site.id,
+        Unit.created >= datetime(year, 1, 1),
+        Unit.created < datetime(year + 1, 1, 1),
+    ).group_by(
+        Collection.id, Collection.label, Collection.name,
+        batch_map.c.group_id, batch_map.c.group_name,
+    ).order_by(
+        Collection.sort, Collection.id, batch_map.c.group_id.nullsfirst(),
+    ).all()
+
+    collections = {}
+    for cid, label, name, group_id, group_name, n in rows:
+        c = collections.setdefault(cid, {'label': label or name, 'total': 0, 'sources': []})
+        c['sources'].append({
+            'group_id': group_id,  # None = individually entered
+            'name': group_name,
+            'count': n,
+        })
+        c['total'] += n
+    return jsonify({'year': year, 'collections': list(collections.values())})
 
 
 @admin.route('/records/', methods=['GET'])
