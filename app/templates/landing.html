@@ -8,7 +8,7 @@
   app/models/collection.py。
 
   用詞沿用專案既有譯法（app/translations/zh）：
-    Record = 採集記錄 / Unit = 館藏單位 / catalog_number = 館號 /
+    Record = 採集紀錄 / Unit = 館藏單位 / catalog_number = 館號 /
     field_number = 採集號 / Identification = 鑑定
 
   中文段落刻意寫成單行：HTML 會把原始碼換行摺疊成一個半形空格，
@@ -20,7 +20,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="NatureDB－自然史標本的開源典藏管理系統：採集記錄、館藏單位、鑑定歷史，以及 Darwin Core 資料發布。">
+    <meta name="description" content="NatureDB－自然史標本的開源典藏管理系統：採集紀錄、館藏單位、鑑定歷史，以及 Darwin Core 資料發布。">
     <title>NatureDB－自然史典藏管理系統</title>
 
     <script src="https://cdn.tailwindcss.com"></script>
@@ -98,7 +98,7 @@
       <dl class="mt-12 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-6 gap-y-7 border-t border-gray-200 pt-8">
         {% for value, label in [
           (stats.units,       '館藏單位'),
-          (stats.records,     '採集記錄'),
+          (stats.records,     '採集紀錄'),
           (stats.multimedia,  '標本照片'),
           (stats.taxa,        '分類群名稱'),
           (stats.collections, '典藏類別'),
@@ -148,14 +148,14 @@
         {% for m in [
           {
             'name': 'Record',
-            'sub':  '採集記錄',
+            'sub':  '採集紀錄',
             'body': '一次採集行為：採集者、日期、地點、採集號。凡是屬於「採集這件事」的資訊都只記在這裡一次，不論這次採集最後產生幾份標本。',
             'fields': ['採集者', '採集日期', '採集號', '地點／行政區']
           },
           {
             'name': 'Unit',
             'sub':  '館藏單位',
-            'body': '由一筆採集記錄產生的一份實體：一張臘葉標本、一支樣本管、一份組織樣本。同一次採集的複份彼此是兄弟關係，各有自己的館號、狀態與存放位置，而且常常分散在不同機構。',
+            'body': '由一筆採集紀錄產生的一份實體：一張臘葉標本、一支樣本管、一份組織樣本。同一次採集的複份彼此是兄弟關係，各有自己的館號、狀態與存放位置，而且常常分散在不同機構。',
             'fields': ['館號', 'basis_of_record', '製作方式', '入館登錄']
           },
           {
@@ -188,7 +188,7 @@
 
       <div class="mt-6 rounded-xl border border-gray-200 bg-white p-6">
         <p class="text-sm font-semibold text-gray-900 mb-3">一次採集，三份標本</p>
-        <pre class="mono text-[13px] leading-relaxed text-gray-600 overflow-x-auto"><span class="text-emerald-700">採集記錄</span>  C. Wang 12345 · 2024-04-18 · 南投縣仁愛鄉
+        <pre class="mono text-[13px] leading-relaxed text-gray-600 overflow-x-auto"><span class="text-emerald-700">採集紀錄</span>  C. Wang 12345 · 2024-04-18 · 南投縣仁愛鄉
    │
    ├── <span class="text-emerald-700">館藏單位</span>  TAI 289411   → 本館典藏
    ├── <span class="text-emerald-700">館藏單位</span>  TAI 289412   → 交換至他館
@@ -215,7 +215,7 @@
         {% for step in [
           {
             'no': '01', 'title': '採集',
-            'body': '野外記錄與標籤照片先進入系統成為一筆採集記錄。建檔工作可指派給志工並追蹤進度，另有 AI 輔助判讀標籤，先產生初稿。'
+            'body': '野外記錄與標籤照片先進入系統成為一筆採集紀錄。建檔工作可指派給志工並追蹤進度，另有 AI 輔助判讀標籤，先產生初稿。'
           },
           {
             'no': '02', 'title': '結構化',
@@ -250,7 +250,7 @@
 
       <div class="mt-10 grid md:grid-cols-2 lg:grid-cols-3 gap-x-10 gap-y-8">
         {% for c in [
-          ('後台管理', '採集記錄與館藏單位的編輯、批次操作、館藏統計，以及各典藏類別可自訂的屬性欄位。'),
+          ('後台管理', '採集紀錄與館藏單位的編輯、批次操作、館藏統計，以及各典藏類別可自訂的屬性欄位。'),
           ('借出與交換', '以交易紀錄管理館藏單位在機構間的流動，保留交換方向、對方單位與完整歷程。'),
           ('志工建檔', '把標本指派給志工並追蹤任務狀態，搭配標註流程與 AI 輔助標籤判讀。'),
           ('永久識別碼', '每個館藏單位可配發 ARK 識別碼，讓標本擁有一個不隨館號變動的引用網址。'),

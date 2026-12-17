@@ -6,7 +6,7 @@
 
 <script>
  const CollectionChart = document.getElementById('collection-chart');
- const labels = ['標籤', '標本', '館號', '多媒體檔案'];
+ const labels = ['採集紀錄', '標本', '館號', '多媒體檔案'];
 
  const parsed = JSON.parse({{ stats.collection_datasets_json | tojson }});
 
@@ -81,10 +81,10 @@
 <div class="uk-container uk-container-expand">
   <div class="uk-grid uk-grid-divider uk-grid-medium uk-child-width-1-2 uk-child-width-1-4@l uk-child-width-1-5@xl" data-uk-grid="">
     <div class="uk-first-column">
-      <span class="uk-text-small"><span data-uk-icon="icon:location" class="uk-margin-small-right uk-text-primary uk-icon"></span>採集記錄</span>
+      <span class="uk-text-small"><span data-uk-icon="icon:location" class="uk-margin-small-right uk-text-primary uk-icon"></span>採集紀錄</span>
       <h1 class="uk-heading-primary uk-margin-remove  uk-text-primary">{{'{:,}'.format(stats.record_total) }}</h1>
       <div class="uk-text-small">
-	{#只有採集記錄，沒有標本: {{ '{:,}'.format(stats.record_lack_unit_count) }} 筆#}
+	{#只有採集紀錄，沒有標本: {{ '{:,}'.format(stats.record_lack_unit_count) }} 筆#}
       </div>
     </div>
     <div>
