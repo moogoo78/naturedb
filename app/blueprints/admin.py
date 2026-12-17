@@ -3,7 +3,7 @@ import re
 from urllib.parse import urlsplit
 import math
 import json
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 from io import BytesIO
 
 from flask import (
@@ -39,6 +39,7 @@ from sqlalchemy import (
     between,
     extract,
     or_,
+    and_,
     join,
     BigInteger,
     inspect,
@@ -409,12 +410,23 @@ def index():
     return render_template('admin/dashboard.html', stats=stats)
 
 
+# An import script writes the group link and its units within a fraction of a
+# second, in either order; an hour covers that with room to spare.
+BATCH_IMPORT_SLACK = timedelta(hours=1)
+
+
 @admin.route('/api/dashboard/unit-year-detail')
 @login_required
 def api_dashboard_unit_year_detail():
     '''Units added in one year, per collection, split by source: each
-    batch-import record group, or individually entered (record in no
-    batch-import group). Backs the dashboard's 每年新增標本 chart click.'''
+    batch-import record group, or individually entered. Backs the
+    dashboard's 每年新增標本 chart click.
+
+    A unit counts under a batch-import group only if it already existed when
+    its record joined the group (within BATCH_IMPORT_SLACK). A unit added
+    later to an imported record was entered by hand: e.g. HAST-1.0 tagged
+    every existing record on 2026-03-31, so units added to those records
+    afterwards are not part of it.'''
     if current_user.role in (User.ROLE_CATALOGER, User.ROLE_VOLUNTEER):
         abort(403)
     year = request.args.get('year', type=int)
@@ -425,6 +437,7 @@ def api_dashboard_unit_year_detail():
         RecordGroupMap.record_id,
         RecordGroup.id.label('group_id'),
         RecordGroup.name.label('group_name'),
+        RecordGroupMap.created.label('linked'),
     ).join(
         RecordGroup, RecordGroup.id == RecordGroupMap.group_id
     ).filter(
@@ -441,7 +454,10 @@ def api_dashboard_unit_year_detail():
     ).join(
         Collection, Unit.collection_id == Collection.id
     ).outerjoin(
-        batch_map, batch_map.c.record_id == Unit.record_id
+        batch_map, and_(
+            batch_map.c.record_id == Unit.record_id,
+            Unit.created <= batch_map.c.linked + BATCH_IMPORT_SLACK,
+        )
     ).filter(
         Collection.site_id == current_user.site.id,
         Unit.created >= datetime(year, 1, 1),
