@@ -306,6 +306,27 @@ def index():
         'catalog_number_total': stats['catalog_number_total'],
     }
 
+    now = datetime.now()
+
+    # One color per collection, shared by every dashboard chart, so a
+    # collection looks the same everywhere. Assigned in (sort, id) order from
+    # the site's full collection list, so it does not depend on which
+    # collections a chart happens to show.
+    site_collections = Collection.query.filter(
+        Collection.site_id == site.id
+    ).order_by(Collection.sort, Collection.id).all()
+    collection_colors = {c.id: collection_color(i) for i, c in enumerate(site_collections)}
+    stats['collection_colors_json'] = json.dumps(
+        {c.label: collection_colors[c.id] for c in site_collections if c.label})
+
+    # Records added per month, the last 12 months (oldest first)
+    months = []
+    y, m = now.year, now.month
+    for _ in range(12):
+        months.append(f'{y}-{m:02}')
+        y, m = (y, m - 1) if m > 1 else (y - 1, 12)
+    months.reverse()
+    month_counts = dict.fromkeys(months, 0)
     created_query = session.query(
         func.date_trunc('month', Record.created),
         func.count(Record.id)
@@ -314,40 +335,16 @@ def index():
     ).group_by(
         text('1')
     ).filter(
-        Collection.site_id==site.id,
-        Record.created >= '2023-04-01'
+        Collection.site_id == site.id,
+        Record.created >= datetime.strptime(months[0], '%Y-%m'),
     )
-
-    now = datetime.now()
-    year = now.year
-    recent_months = {}
-    for i in range(0, 12):
-        m = now.month - i
-        if m == 0:
-            m = 12
-            year -= 1
-        elif m < 0:
-            m = 12 + m
-        recent_months[f'{year}-{m:02}'] = 0
-
-    for i in created_query.all():
-        k = i[0].strftime('%Y-%m')
-        recent_months[k] = i[1]
-
-    created_data = {
-        'label': [],
-        'data': [],
-    }
-    for k, v in recent_months.items():
-        created_data['label'].append(k)
-        created_data['data'].append(v)
-
-    created_data['label'].reverse()
-    created_data['data'].reverse()
-
+    for month, n in created_query.all():
+        k = month.strftime('%Y-%m')
+        if k in month_counts:
+            month_counts[k] = n
     stats['created_chart_json'] = json.dumps({
-        'labels': created_data['label'],
-        'data': created_data['data'],
+        'labels': months,
+        'data': [month_counts[k] for k in months],
     })
 
     # Units (specimens) added per year and collection, every year on record.
@@ -368,15 +365,13 @@ def index():
     first_year = min((y for _, y in counts), default=now.year)
     years = list(range(first_year, now.year + 1))
     collection_ids = {cid for cid, _ in counts}
-    collections = Collection.query.filter(
-        Collection.id.in_(collection_ids)
-    ).order_by(Collection.sort, Collection.id).all()
     stats['unit_year_chart_json'] = json.dumps({
         'years': years,
         'collections': [{
             'label': c.label or c.name,
+            'color': collection_colors[c.id],
             'data': [counts.get((c.id, y), 0) for y in years],
-        } for c in collections],
+        } for c in site_collections if c.id in collection_ids],
     })
 
     # Volunteer contributions - Top 10 users by transcription activity
@@ -408,6 +403,20 @@ def index():
         stats['ga_trend_json'] = json.dumps(ga['trend'])
 
     return render_template('admin/dashboard.html', stats=stats)
+
+
+# Categorical palette for dashboard charts (dataviz skill's validated light
+# slots, in fixed order). Collections past the eighth fold to gray rather than
+# reuse a hue.
+DASHBOARD_COLLECTION_COLORS = ('#257de0', '#f47230', '#00b894', '#f2a600',
+                               '#ee7fac', '#008a17', '#6a4ce2', '#ec4647')
+DASHBOARD_OTHER_COLOR = '#9e9e9e'
+
+
+def collection_color(index):
+    if index < len(DASHBOARD_COLLECTION_COLORS):
+        return DASHBOARD_COLLECTION_COLORS[index]
+    return DASHBOARD_OTHER_COLOR
 
 
 # An import script writes the group link and its units within a fraction of a
